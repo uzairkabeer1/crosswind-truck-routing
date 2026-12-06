@@ -41,7 +41,7 @@ it working quickly.
 To check the code:
 
 ```bash
-cd backend && python manage.py test     # 50 tests, none of them touch the network
+cd backend && python manage.py test     # 58 tests, none of them touch the network
 cd frontend && npm run build            # type-check and production bundle
 ```
 
@@ -173,6 +173,21 @@ ETAs assume the truck does not stop. Rest breaks are not modelled, and trips lon
 than 11 hours of driving get a note about it.
 
 Departure can be up to 10 days ahead, which is as far as the forecast goes.
+
+Trips a truck cannot drive. A router never says "you can't get there". It moves each
+end to the nearest road it can use, so California to Iran came back as a route that
+started in Portugal. I now compare where the route really starts and ends with what
+was asked. If an end has moved 500 miles or more it has crossed an ocean, so the app
+refuses the trip and says the load would have to go by sea or air, which is outside
+what this planner does. If it has moved more than 30 miles but less than that, the
+point is on land with no road nearby, and the app asks for a town or an address. I did not add ship routes: the brief is about a truck driver choosing a road.
+
+The place search does not offer whole countries or states. "Canada" resolves to a
+point in the Northwest Territories about 100 miles from any road, so the search asks
+for a city or address there.
+
+Trips that cross a border by road (Seattle to Vancouver, say) are planned as normal,
+with a note that border waits, customs and permits are not in the drive times.
 
 ## Known limits
 

@@ -22,6 +22,7 @@ export function PlaceInput({ label, placeholder, value, onChange, error, disable
   const id = useId();
   const [text, setText] = useState(value?.label ?? "");
   const [results, setResults] = useState<Place[]>([]);
+  const [tooBroad, setTooBroad] = useState<string | null>(null);
   const [state, setState] = useState<SearchState>("idle");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -49,9 +50,10 @@ export function PlaceInput({ label, placeholder, value, onChange, error, disable
     setState("loading");
     const timer = window.setTimeout(async () => {
       try {
-        const places = await searchPlaces(query, controller.signal);
+        const { results: places, too_broad } = await searchPlaces(query, controller.signal);
         lastSearched.current = query;
         setResults(places);
+        setTooBroad(too_broad);
         setActive(0);
         setState("done");
         if (pickFirstResult.current && places.length > 0) choose(places[0]);
@@ -140,8 +142,11 @@ export function PlaceInput({ label, placeholder, value, onChange, error, disable
           <ul id={listId} role="listbox" className="combo__list">
             {state === "loading" && results.length === 0 && <li className="combo__note">Searching...</li>}
             {state === "error" && <li className="combo__note">Search is unavailable. Try again.</li>}
-            {state === "done" && results.length === 0 && (
-              <li className="combo__note">No places found for "{query}".</li>
+            {state === "done" && tooBroad && (
+              <li className="combo__note">{tooBroad} is a whole country or state. Type a city or street address in it.</li>
+            )}
+            {state === "done" && results.length === 0 && !tooBroad && (
+              <li className="combo__note">No places found for "{query}". Try a city or street address.</li>
             )}
             {results.map((place, index) => (
               <li

@@ -43,12 +43,14 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
-export async function searchPlaces(query: string, signal?: AbortSignal): Promise<Place[]> {
-  const { results } = await request<{ results: Place[] }>(
-    `/geocode/?q=${encodeURIComponent(query)}`,
-    { signal },
-  );
-  return results;
+export interface PlaceSearch {
+  results: Place[];
+  /** Set when the query named a whole country or state, which is too vague to route to. */
+  too_broad: string | null;
+}
+
+export function searchPlaces(query: string, signal?: AbortSignal): Promise<PlaceSearch> {
+  return request<PlaceSearch>(`/geocode/?q=${encodeURIComponent(query)}`, { signal });
 }
 
 export function planTrip(trip: TripInput, signal?: AbortSignal): Promise<Plan> {
@@ -56,8 +58,12 @@ export function planTrip(trip: TripInput, signal?: AbortSignal): Promise<Plan> {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      origin: { lat: trip.origin.lat, lon: trip.origin.lon },
-      destination: { lat: trip.destination.lat, lon: trip.destination.lon },
+      origin: { lat: trip.origin.lat, lon: trip.origin.lon, country: trip.origin.country ?? "" },
+      destination: {
+        lat: trip.destination.lat,
+        lon: trip.destination.lon,
+        country: trip.destination.country ?? "",
+      },
       departure: trip.departure,
       load_lb: trip.load_lb,
       interval_mi: trip.interval_mi,

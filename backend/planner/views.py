@@ -19,7 +19,7 @@ class GeocodeView(APIView):
     def get(self, request):
         serializer = GeocodeQuerySerializer(data=request.query_params)
         serializer.is_valid(raise_exception=True)
-        return Response({"results": search_places(serializer.validated_data["q"])})
+        return Response(search_places(serializer.validated_data["q"]))
 
 
 class PlanView(APIView):

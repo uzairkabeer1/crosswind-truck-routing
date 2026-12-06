@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from django.conf import settings
 from django.core.cache import cache
 
-from planner.errors import NoRouteError, UpstreamError
+from planner.errors import NoRoadLinkError, NoRouteError, RemotePlaceError, UpstreamError
 from planner.services import geo
 from planner.services.geo import LatLon
 from planner.services.http import ProviderRejected, request_json
@@ -30,6 +30,10 @@ logger = logging.getLogger(__name__)
 
 ROUTE_COUNT = 3
 MIN_TRIP_MILES = 1.0
+# A router may move a point to the nearest road. Further than this and the place is not on the network.
+MAX_SNAP_MILES = 30.0
+# Moved this far, the point has been carried across an ocean to another road network.
+OCEAN_SNAP_MILES = 500.0
 VALHALLA_MAX_TRIP_MILES = 850.0  # server limit is 1,500 km of straight-line distance
 TRUCK_MAX_SPEED_MPH = 65.0
 
@@ -220,10 +224,8 @@ class OsrmEngine:
                 timeout=60,
             )
         except ProviderRejected as exc:
-            raise NoRouteError(
-                "No drivable route connects these two places. "
-                "Check that both are reachable by road."
-            ) from exc
+            # OSRM covers every public road, so "no route" means the places are not joined by land.
+            raise NoRoadLinkError() from exc
         return [self._parse(route) for route in payload.get("routes", [])]
 
     @staticmethod
@@ -334,6 +336,42 @@ def _route_through(engine, origin: LatLon, via: LatLon, destination: LatLon) -> 
     return _attempt(engine, [origin, anchor, destination]) or draft
 
 
+def _check_ends(route: Route, origin: LatLon, destination: LatLon) -> None:
+    """Reject a route that does not really start and end where the user asked.
+
+    A router answers every request by moving each point to the nearest road it
+    can use. Ask for California to Iran and it "starts" the route in Portugal,
+    the nearest road that connects to Iran. A move that large means no road joins
+    the two places. A smaller one means the point is on land but far from any road.
+    """
+    for end, asked, used in (
+        ("origin", origin, route.coords[0]),
+        ("destination", destination, route.coords[-1]),
+    ):
+        moved = geo.haversine_miles(asked, used)
+        if moved >= OCEAN_SNAP_MILES:
+            raise NoRoadLinkError(end)
+        if moved > MAX_SNAP_MILES:
+            # Still the same landmass: wilderness, or the centre point of a large region.
+            raise RemotePlaceError(end, moved)
+
+
+def _explain_failure(engine, origin: LatLon, destination: LatLon) -> None:
+    """Raise NoRoadLinkError if the truck router failed because water separates the places.
+
+    The truck router only says that it found nothing. The general router always
+    answers, and where it puts the two ends shows whether a road link exists.
+    """
+    if isinstance(engine, OsrmEngine):
+        return
+    try:
+        probe = OsrmEngine().routes([origin, destination])
+    except UpstreamError:
+        return
+    if probe:
+        _check_ends(probe[0], origin, destination)
+
+
 def find_routes(origin: LatLon, destination: LatLon) -> tuple[list[Route], bool]:
     """Up to three distinct routes, fastest first, and whether truck routing was used."""
     straight = geo.haversine_miles(origin, destination)
@@ -349,9 +387,14 @@ def find_routes(origin: LatLon, destination: LatLon) -> tuple[list[Route], bool]
 
     engine = ValhallaEngine() if straight <= VALHALLA_MAX_TRIP_MILES else OsrmEngine()
     ends = [origin, destination]
-    routes = engine.routes(ends, alternates=ROUTE_COUNT - 1)[:ROUTE_COUNT]
+    try:
+        routes = engine.routes(ends, alternates=ROUTE_COUNT - 1)[:ROUTE_COUNT]
+    except NoRouteError:
+        _explain_failure(engine, origin, destination)
+        raise
     if not routes:
         raise NoRouteError("No drivable route connects these two places.")
+    _check_ends(routes[0], origin, destination)
 
     if len(routes) < ROUTE_COUNT and engine.preference_variants:
         with ThreadPoolExecutor(max_workers=3) as pool:

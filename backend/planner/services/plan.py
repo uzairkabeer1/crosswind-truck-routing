@@ -3,7 +3,7 @@ from bisect import bisect_left
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from planner.errors import ForecastWindowError
+from planner.errors import ForecastWindowError, NoRoadLinkError, NoRouteError
 from planner.services import geo, heatmap, recommendation, risk, routing, weather
 from planner.services.checkpoints import Checkpoint, build_checkpoints
 from planner.services.geo import LatLon
@@ -24,6 +24,9 @@ class TripRequest:
     departure: datetime  # timezone-aware
     load_lb: float
     interval_mi: int
+    # Country names from the place search. Optional: only used to word messages.
+    origin_country: str = ""
+    destination_country: str = ""
 
 
 def _iso(moment: datetime) -> str:
@@ -134,11 +137,32 @@ def validate_departure(departure: datetime, now: datetime) -> None:
         )
 
 
+def _crosses_border(trip: TripRequest) -> bool:
+    return bool(
+        trip.origin_country
+        and trip.destination_country
+        and trip.origin_country.casefold() != trip.destination_country.casefold()
+    )
+
+
+def _find_routes(trip: TripRequest):
+    try:
+        return routing.find_routes(trip.origin, trip.destination)
+    except NoRoadLinkError as exc:
+        if not _crosses_border(trip):
+            raise
+        raise NoRouteError(
+            f"There is no road between {trip.origin_country} and {trip.destination_country}, so a "
+            "truck cannot drive this trip. The load would have to cross by sea or air, which this "
+            "planner does not cover. Pick two places joined by road."
+        ) from exc
+
+
 def build_plan(trip: TripRequest, now: datetime | None = None) -> dict:
     now = now or datetime.now(timezone.utc)
     validate_departure(trip.departure, now)
 
-    routes, truck_profile = routing.find_routes(trip.origin, trip.destination)
+    routes, truck_profile = _find_routes(trip)
     base = weather.floor_hour(trip.departure.astimezone(timezone.utc))
     last_arrival = trip.departure + timedelta(seconds=max(route.duration_s for route in routes))
     forecast_end = max(
@@ -197,6 +221,11 @@ def build_plan(trip: TripRequest, now: datetime | None = None) -> dict:
         )
 
     notices = []
+    if _crosses_border(trip):
+        notices.append(
+            f"This trip leaves {trip.origin_country} and ends in {trip.destination_country}. "
+            "Border waits, customs and permits are not included in the drive times."
+        )
     if not truck_profile:
         notices.append(
             f"This trip is over {routing.VALHALLA_MAX_TRIP_MILES:.0f} miles, beyond the truck router's "

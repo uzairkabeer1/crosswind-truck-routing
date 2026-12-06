@@ -65,7 +65,9 @@ def payload(**overrides):
     return body
 
 
-class PlanApiTests(SimpleTestCase):
+class PlanApiTestCase(SimpleTestCase):
+    """Plan endpoint with routing, weather and the clock faked. Holds no tests itself."""
+
     def setUp(self):
         cache.clear()
         self.client = APIClient()
@@ -87,6 +89,8 @@ class PlanApiTests(SimpleTestCase):
     def plan(self, **overrides):
         return self.client.post("/api/plan/", payload(**overrides), format="json")
 
+
+class PlanApiTests(PlanApiTestCase):
     def test_returns_three_scored_routes_with_checkpoints(self):
         response = self.plan()
         self.assertEqual(response.status_code, 200)
@@ -213,5 +217,33 @@ class GeocodeApiTests(SimpleTestCase):
         response = self.client.get("/api/geocode/", {"q": "chicago"})
         self.assertEqual(
             response.json(),
-            {"results": [{"label": "Chicago, Illinois, United States", "lat": 41.8756, "lon": -87.6244}]},
+            {
+                "results": [
+                    {
+                        "label": "Chicago, Illinois, United States",
+                        "lat": 41.8756,
+                        "lon": -87.6244,
+                        "country": "United States",
+                    }
+                ],
+                "too_broad": None,
+            },
         )
+
+    @mock.patch("planner.services.geocoding.request_json")
+    def test_whole_countries_and_states_are_not_offered(self, request_json):
+        def feature(name, kind):
+            return {
+                "geometry": {"coordinates": [-100.0, 50.0]},
+                "properties": {"name": name, "type": kind, "country": "Canada"},
+            }
+
+        request_json.return_value = {"features": [feature("Canada", "country"), feature("Canada", "city")]}
+        body = self.client.get("/api/geocode/", {"q": "canada"}).json()
+        self.assertEqual(body, {"results": [], "too_broad": "Canada"})
+
+        cache.clear()
+        request_json.return_value = {"features": [feature("Winnipeg", "city"), feature("Manitoba", "state")]}
+        body = self.client.get("/api/geocode/", {"q": "winnipeg"}).json()
+        self.assertEqual([place["label"] for place in body["results"]], ["Winnipeg, Canada"])
+        self.assertIsNone(body["too_broad"])

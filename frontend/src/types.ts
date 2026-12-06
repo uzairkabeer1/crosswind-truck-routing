@@ -7,6 +7,8 @@ export interface Place {
   label: string;
   lat: number;
   lon: number;
+  /** Country name from the place search; empty when unknown. */
+  country?: string;
 }
 
 export interface Checkpoint {

@@ -8,8 +8,8 @@ const INTERVALS = [10, 25, 50];
 const MAX_LOAD_LB = 200_000;
 const MAX_DAYS_AHEAD = 10;
 const EXAMPLE: { origin: Place; destination: Place } = {
-  origin: { label: "Denver, Colorado, United States", lat: 39.7392, lon: -104.9903 },
-  destination: { label: "Salt Lake City, Utah, United States", lat: 40.7608, lon: -111.891 },
+  origin: { label: "Denver, Colorado, United States", lat: 39.7392, lon: -104.9903, country: "United States" },
+  destination: { label: "Salt Lake City, Utah, United States", lat: 40.7608, lon: -111.891, country: "United States" },
 };
 
 interface Props {

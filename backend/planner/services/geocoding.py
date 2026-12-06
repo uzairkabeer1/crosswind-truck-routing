@@ -7,6 +7,8 @@ from planner.services.http import ProviderRejected, request_json
 
 _CACHE_SECONDS = 24 * 60 * 60
 _MAX_RESULTS = 6
+# A country or state resolves to its centre point, often wilderness. A trip needs a real place.
+_TOO_BROAD = {"country", "state"}
 
 
 def _label(props: dict) -> str:
@@ -22,7 +24,8 @@ def _label(props: dict) -> str:
     return ", ".join(seen)
 
 
-def search_places(query: str) -> list[dict]:
+def search_places(query: str) -> dict:
+    """Matches for the query, or the name of the country or state it matched instead."""
     query = " ".join(query.split())
     cache_key = f"geocode:{query.lower()}"
     cached = cache.get(cache_key)
@@ -40,15 +43,30 @@ def search_places(query: str) -> list[dict]:
     except ProviderRejected as exc:
         raise UpstreamError("Place search is unavailable right now. Please try again.") from exc
 
+    features = payload.get("features", [])
+    top = (features[0].get("properties") or {}) if features else {}
+    if top.get("type") in _TOO_BROAD:
+        # Offering lookalike towns under a country name would only mislead.
+        answer = {"results": [], "too_broad": top.get("name") or query}
+        cache.set(cache_key, answer, _CACHE_SECONDS)
+        return answer
+
     results: list[dict] = []
-    for feature in payload.get("features", []):
+    for feature in features:
         coordinates = (feature.get("geometry") or {}).get("coordinates") or []
-        label = _label(feature.get("properties") or {})
-        if len(coordinates) < 2 or not label:
+        props = feature.get("properties") or {}
+        label = _label(props)
+        if len(coordinates) < 2 or not label or props.get("type") in _TOO_BROAD:
             continue
-        result = {"label": label, "lat": round(coordinates[1], 6), "lon": round(coordinates[0], 6)}
+        result = {
+            "label": label,
+            "lat": round(coordinates[1], 6),
+            "lon": round(coordinates[0], 6),
+            "country": props.get("country") or "",
+        }
         if all(existing["label"] != label for existing in results):
             results.append(result)
 
-    cache.set(cache_key, results, _CACHE_SECONDS)
-    return results
+    answer = {"results": results, "too_broad": None}
+    cache.set(cache_key, answer, _CACHE_SECONDS)
+    return answer

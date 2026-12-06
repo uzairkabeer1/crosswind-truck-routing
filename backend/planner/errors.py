@@ -28,6 +28,32 @@ class NoRouteError(PlannerError):
     status_code = status.HTTP_422_UNPROCESSABLE_ENTITY
 
 
+class NoRoadLinkError(NoRouteError):
+    """No road joins the two places: water lies between them."""
+
+    def __init__(self, unreachable: str | None = None):
+        start = (
+            f"No road reaches the {unreachable} from the other end of this trip"
+            if unreachable
+            else "No road joins these two places"
+        )
+        super().__init__(
+            f"{start}, so a truck cannot drive it. The load would have to go part of the way by "
+            "sea or air, which this planner does not cover. Pick two places joined by road."
+        )
+        self.unreachable = unreachable
+
+
+class RemotePlaceError(NoRouteError):
+    """One end of the trip is on land but nowhere near a road (a country's centre point, say)."""
+
+    def __init__(self, end: str, miles: float):
+        super().__init__(
+            f"The {end} is about {miles:.0f} miles from the nearest road a truck can use. "
+            "Pick a town or a street address there."
+        )
+
+
 class ForecastWindowError(PlannerError):
     """The trip extends past the period the weather forecast covers."""
 

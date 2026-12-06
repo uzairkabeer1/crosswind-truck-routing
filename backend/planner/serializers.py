@@ -9,6 +9,7 @@ MAX_LOAD_LB = 200_000
 class PlaceSerializer(serializers.Serializer):
     lat = serializers.FloatField(min_value=-85, max_value=85)
     lon = serializers.FloatField(min_value=-180, max_value=180)
+    country = serializers.CharField(required=False, allow_blank=True, max_length=80)
 
 
 class PlanRequestSerializer(serializers.Serializer):
@@ -26,6 +27,8 @@ class PlanRequestSerializer(serializers.Serializer):
             departure=data["departure"],
             load_lb=data["load_lb"],
             interval_mi=data["interval_mi"],
+            origin_country=data["origin"].get("country", ""),
+            destination_country=data["destination"].get("country", ""),
         )
 
 
