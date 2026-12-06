@@ -230,7 +230,7 @@ function WindChart({ route, onProbe, onFocus }: Pick<Props, "route" | "onProbe" 
         <span>{Math.round(chart.total)} mi</span>
       </div>
       <p className="chart__readout">
-        {active ? describeCheckpoint(active) : "Hover the chart to read a checkpoint; click to find it on the map."}
+        {active ? describeCheckpoint(active) : "Slide over the chart to read a checkpoint. Select one to find it on the map."}
       </p>
     </figure>
   );

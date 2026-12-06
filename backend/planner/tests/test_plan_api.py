@@ -188,9 +188,9 @@ class PlanApiTests(PlanApiTestCase):
         past = self.plan(departure=(NOW - timedelta(hours=3)).isoformat())
         self.assertEqual(past.status_code, 422)
         self.assertIn("past", past.json()["detail"])
-        far = self.plan(departure=(NOW + timedelta(days=12)).isoformat())
+        far = self.plan(departure=(NOW + timedelta(days=13)).isoformat())
         self.assertEqual(far.status_code, 422)
-        self.assertIn("10 days", far.json()["detail"])
+        self.assertIn("12 days", far.json()["detail"])
 
     def test_provider_failure_becomes_a_readable_error(self):
         self.forecast.side_effect = UpstreamBusyError("The weather service is busy right now.")

@@ -6,7 +6,7 @@ import { RouteLanes } from "./components/RouteLanes";
 import { Shield } from "./components/Shield";
 import { Timeline } from "./components/Timeline";
 import { TripForm } from "./components/TripForm";
-import { formatDateTime, timeZoneName } from "./format";
+import { formatDateTime, formatWeekdayTime, isCompactLayout, timeZoneName } from "./format";
 import { MapView } from "./map/MapView";
 import type { MapHandle } from "./map/MapView";
 import { RISK_COLORS } from "./risk";
@@ -32,6 +32,8 @@ export function App() {
   const [focus, setFocus] = useState<MapFocus | null>(null);
   const map = useRef<MapHandle>(null);
   const pending = useRef<AbortController | null>(null);
+  // On a phone the form folds into a one-line summary once a plan is showing.
+  const [editing, setEditing] = useState(true);
   const results = useRef<HTMLDivElement>(null);
 
   const submit = useCallback(async (next: TripInput) => {
@@ -51,10 +53,13 @@ export function App() {
       setPlan(result);
       setSelectedId(result.recommendation.route_id);
       setStatus("idle");
+      setEditing(false);
+      if (isCompactLayout()) window.scrollTo({ top: 0 });
     } catch (failure) {
       if (controller.signal.aborted) return;
       setError(failure instanceof ApiError ? failure.message : "Something went wrong. Please try again.");
       setStatus("error");
+      setEditing(true);
     }
   }, []);
 
@@ -93,7 +98,7 @@ export function App() {
   return (
     <div className="app">
       <aside className="panel">
-        <div className="panel__top">
+        <div className={`panel__top${plan && trip && !editing ? " is-folded" : ""}`}>
           <header className="masthead">
             <h1>
               <svg viewBox="0 0 30 22" aria-hidden="true">
@@ -103,6 +108,22 @@ export function App() {
             </h1>
             <p>Weather-aware truck routing</p>
           </header>
+          {plan && trip && (
+            <div className="tripbar">
+              <p>
+                <b>
+                  {shortPlace(trip.origin.label)} <i>to</i> {shortPlace(trip.destination.label)}
+                </b>
+                <span>
+                  {formatWeekdayTime(plan.departure)}, {Math.round(plan.load_lb).toLocaleString()} lb, every{" "}
+                  {plan.interval_mi} mi
+                </span>
+              </p>
+              <button type="button" onClick={() => setEditing(true)}>
+                Edit trip
+              </button>
+            </div>
+          )}
           <TripForm busy={status === "loading"} onSubmit={submit} />
         </div>
 
@@ -183,7 +204,7 @@ export function App() {
 
               <section className="block">
                 <h3>
-                  The drive on {selected.name} <small>click a stretch to map it</small>
+                  The drive on {selected.name} <small>select a stretch to see it on the map</small>
                 </h3>
                 <RouteDetail route={selected} loadLb={plan.load_lb} onProbe={probe} onFocus={focusOn} />
               </section>
@@ -203,7 +224,7 @@ export function App() {
         </div>
       </aside>
 
-      <main className="stage">
+      <main className={`stage${status === "loading" ? " is-busy" : ""}`}>
         <MapView
           ref={map}
           plan={plan}

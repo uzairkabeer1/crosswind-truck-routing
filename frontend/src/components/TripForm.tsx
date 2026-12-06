@@ -2,11 +2,12 @@ import { useState } from "react";
 
 import { timeZoneName, toLocalInputValue } from "../format";
 import type { Place, TripInput } from "../types";
+import { DeparturePicker } from "./DeparturePicker";
 import { PlaceInput } from "./PlaceInput";
 
 const INTERVALS = [10, 25, 50];
 const MAX_LOAD_LB = 200_000;
-const MAX_DAYS_AHEAD = 10;
+const MAX_DAYS_AHEAD = 12; // matches the API: the forecast ends 16 days out
 const EXAMPLE: { origin: Place; destination: Place } = {
   origin: { label: "Denver, Colorado, United States", lat: 39.7392, lon: -104.9903, country: "United States" },
   destination: { label: "Salt Lake City, Utah, United States", lat: 40.7608, lon: -111.891, country: "United States" },
@@ -87,7 +88,6 @@ export function TripForm({ busy, onSubmit }: Props) {
     onSubmit({ origin, destination, departure: when.toISOString(), load_lb: weight, interval_mi: interval });
   };
 
-  const now = new Date();
   const weight = Number(load);
 
   return (
@@ -132,28 +132,17 @@ export function TripForm({ busy, onSubmit }: Props) {
       </div>
 
       <div className="trip__row">
-        <div className={`field${errors.departure ? " has-error" : ""}`}>
-          <label htmlFor="departure">Departs ({timeZoneName()})</label>
-          <input
-            id="departure"
-            type="datetime-local"
-            value={departure}
-            min={toLocalInputValue(now)}
-            max={toLocalInputValue(new Date(now.getTime() + MAX_DAYS_AHEAD * 86_400_000))}
-            disabled={busy}
-            aria-invalid={Boolean(errors.departure)}
-            aria-describedby={errors.departure ? "departure-error" : undefined}
-            onChange={(event) => {
-              setDeparture(event.target.value);
-              clearError("departure");
-            }}
-          />
-          {errors.departure && (
-            <p id="departure-error" className="field__error" role="alert">
-              {errors.departure}
-            </p>
-          )}
-        </div>
+        <DeparturePicker
+          label={`Departs (${timeZoneName()})`}
+          value={departure}
+          daysAhead={MAX_DAYS_AHEAD}
+          error={errors.departure}
+          disabled={busy}
+          onChange={(value) => {
+            setDeparture(value);
+            clearError("departure");
+          }}
+        />
 
         <div className={`field field--load${errors.load ? " has-error" : ""}`}>
           <label htmlFor="load">Load (lb)</label>

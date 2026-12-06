@@ -172,7 +172,8 @@ Times are shown in the viewer's time zone. The form says which one.
 ETAs assume the truck does not stop. Rest breaks are not modelled, and trips longer
 than 11 hours of driving get a note about it.
 
-Departure can be up to 10 days ahead, which is as far as the forecast goes.
+Departure can be up to 12 days ahead. The forecast runs 16 days, and a trip needs its
+drive time plus the 48 hours of heatmap after it leaves.
 
 Trips a truck cannot drive. A router never says "you can't get there". It moves each
 end to the nearest road it can use, so California to Iran came back as a route that

@@ -9,7 +9,8 @@ from planner.services.checkpoints import Checkpoint, build_checkpoints
 from planner.services.geo import LatLon
 from planner.services.routing import Route
 
-MAX_DEPARTURE_DAYS_AHEAD = 10
+# The forecast runs 16 days. A trip needs its own drive time plus the 48-hour heatmap after departure.
+MAX_DEPARTURE_DAYS_AHEAD = 12
 PAST_DEPARTURE_GRACE = timedelta(hours=1)
 # Distinct forecast lookups allowed for checkpoints per plan (free-tier rate limit).
 CHECKPOINT_FORECAST_BUDGET = 180

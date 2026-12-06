@@ -1,6 +1,6 @@
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 
 import { shieldMarkup } from "../components/Shield";
 import { escapeHtml, formatDateTime, isCompactLayout } from "../format";
@@ -27,6 +27,7 @@ interface Props {
 }
 
 const INK = "#101614";
+const SCROLLING_TOUCH = "(pointer: coarse) and (max-width: 900px)";
 const MUTED = "#6f7975";
 
 /** An image overlay whose element is a canvas, so heatmap frames are drawn in place. */
@@ -102,6 +103,17 @@ function fitPadding(): L.FitBoundsOptions {
 export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref) {
   const { plan, originLabel, destinationLabel, selectedId, onSelect, hour, layer, heatmapVisible, focus } = props;
   const container = useRef<HTMLDivElement>(null);
+  // On a touch screen a one-finger drag on the map would swallow page scrolling,
+  // so the map stays still until the user asks to move it. Pinch zoom always works.
+  // Only where the page itself scrolls: a touch screen in the single-column layout.
+  const [touch, setTouch] = useState(() => window.matchMedia(SCROLLING_TOUCH).matches);
+  useEffect(() => {
+    const query = window.matchMedia(SCROLLING_TOUCH);
+    const update = () => setTouch(query.matches);
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  const [movable, setMovable] = useState(false);
   const mapRef = useRef<L.Map | null>(null);
   const sceneRef = useRef<Scene | null>(null);
   const popupRef = useRef<L.Popup | null>(null);
@@ -131,6 +143,13 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
       mapRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (movable || !touch) map.dragging.enable();
+    else map.dragging.disable();
+  }, [touch, movable]);
 
   // Build every layer for a new plan once.
   useEffect(() => {
@@ -281,7 +300,7 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
       map.setView(first.position, Math.max(map.getZoom(), 9), { duration: 0.25 });
       popupRef.current!.setLatLng(first.position).setContent(popupHtml(route, first)).openOn(map);
     }
-    if (isCompactLayout()) container.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    if (isCompactLayout()) container.current?.scrollIntoView({ block: "center", behavior: "smooth" });
   }, [focus]);
 
   useImperativeHandle(
@@ -303,5 +322,14 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
     [],
   );
 
-  return <div ref={container} className="map" role="application" aria-label="Map of the route options" />;
+  return (
+    <>
+      <div ref={container} className="map" role="application" aria-label="Map of the route options" />
+      {touch && (
+        <button type="button" className="map-lock" aria-pressed={movable} onClick={() => setMovable((on) => !on)}>
+          {movable ? "Lock map" : "Tap to move map"}
+        </button>
+      )}
+    </>
+  );
 });

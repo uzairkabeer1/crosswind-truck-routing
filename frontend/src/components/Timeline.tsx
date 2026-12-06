@@ -36,6 +36,17 @@ export function Timeline(props: Props) {
     [hours, last],
   );
 
+  // One line per forecast hour, a taller one every six hours.
+  const ticks = useMemo(() => {
+    let minor = "";
+    let major = "";
+    for (let step = 0; step <= last; step++) {
+      if (step % 6 === 0) major += `M${step} 0V10`;
+      else minor += `M${step} 5V10`;
+    }
+    return { minor, major };
+  }, [last]);
+
   return (
     <section className={`dock${visible ? "" : " is-off"}`} aria-label="Weather forecast timeline">
       <div className="dock__bar">
@@ -79,6 +90,10 @@ export function Timeline(props: Props) {
 
       <div className="dock__track">
         <div className="dock__ticks" aria-hidden="true">
+          <svg viewBox={`0 0 ${last} 10`} preserveAspectRatio="none">
+            <path className="dock__minor" d={ticks.minor} />
+            <path d={ticks.major} />
+          </svg>
           <i className="dock__drive" style={{ width: `${Math.min(1, driveHours / last) * 100}%` }} />
           <i className="dock__fill" style={{ transform: `scaleX(${hour / last})` }} />
           {days.map((day) => (
