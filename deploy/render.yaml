@@ -1,0 +1,18 @@
+# Render blueprint: one web service. Django serves the API and the built React app.
+services:
+  - type: web
+    name: weather-aware-truck-routing
+    runtime: python
+    plan: free
+    buildCommand: ./build.sh
+    startCommand: gunicorn config.wsgi --chdir backend --workers 2 --threads 4 --timeout 120
+    healthCheckPath: /api/health/
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.7
+      - key: NODE_VERSION
+        value: 22.19.0
+      - key: DJANGO_DEBUG
+        value: "false"
+      - key: DJANGO_SECRET_KEY
+        generateValue: true

@@ -1,0 +1,20 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+backend/staticfiles/
+
+# Node
+node_modules/
+frontend/dist/
+
+# Local
+.env
+*.log
+.DS_Store
+
+# Assessment brief (not mine to publish)
+fs-assessment-spotter.pdf
+.vercel/
+
+.vercel
